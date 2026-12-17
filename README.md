@@ -26,6 +26,7 @@ MCP client ──(OAuth token: user A)──▶ Worker ──{{TAG}} → A's rea
 
 - **MCP tools**
   - `call_api_read` (GET, HEAD), `call_api_create` (POST), `call_api_update` (PUT, PATCH), `call_api_delete` (DELETE): call an HTTP(S) API with `{{TAG}}` in a header (default), the URL (path or query) or the body. One tool per kind of call, so a client can let reads run on their own and ask before changes (each carries `readOnlyHint` or `destructiveHint`)
+  - `list_keys`: your keys as `{{TAG}}` with the hosts each may go to and its places (never the values). The tool list itself is the same for everyone, so no one's keys show in a client or a directory listing
   - `open_key_manager`: a link to the key manager
 - **MCP prompt** `admin`: `/mcp__secret-proxy__admin` in Claude Code
 - **Sign-up and connecting:** OAuth 2.1 ([`@cloudflare/workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider)). Consent screen, then GitHub sign-in. The first sign-in creates the account (GitHub accounts at least 30 days old only)

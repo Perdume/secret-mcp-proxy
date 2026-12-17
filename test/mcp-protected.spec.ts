@@ -81,8 +81,9 @@ describe('calls with a protected account', () => {
 		expect(body.result.isError).toBe(true);
 		expect(body.result.content[0].text).toBe(LOCKED_MESSAGE);
 		expect(seen).toEqual([]);
-		const tools = JSON.stringify((await rpc(token, 'tools/list')).body);
-		expect(tools).toContain('{{OPENAI}}');
+		// Tags stay listable while the values are locked.
+		const keys = JSON.stringify((await rpc(token, 'tools/call', { name: 'list_keys', arguments: {} })).body);
+		expect(keys).toContain('{{OPENAI}}');
 	});
 
 	it('after the lock is replaced, an older connection gets the reconnect message', async () => {
@@ -129,7 +130,7 @@ describe('calls with a protected account', () => {
 		expect(seen).toEqual([]);
 	});
 
-	it("tools/list, ping and initialize don't decrypt", async () => {
+	it("tools/list, list_keys, ping and initialize don't decrypt", async () => {
 		const u = await account();
 		const file = newFile();
 		await enableProtection(env, u.id, [file]);
@@ -139,8 +140,9 @@ describe('calls with a protected account', () => {
 		const derive = vi.spyOn(crypto.subtle, 'deriveBits');
 		expect((await rpc(token, 'initialize', { protocolVersion: '2025-06-18' })).status).toBe(200);
 		expect((await rpc(token, 'ping')).status).toBe(200);
-		const list = await rpc(token, 'tools/list');
-		expect(JSON.stringify(list.body)).toContain('{{OPENAI}}');
+		expect((await rpc(token, 'tools/list')).status).toBe(200);
+		const keys = await rpc(token, 'tools/call', { name: 'list_keys', arguments: {} });
+		expect(JSON.stringify(keys.body)).toContain('{{OPENAI}}');
 		expect(derive).not.toHaveBeenCalled();
 	});
 });

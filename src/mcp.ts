@@ -55,7 +55,7 @@ const TAG_REGEX = /\{\{([A-Z0-9_]+)\}\}/g;
 const HAS_TAG = /\{\{[A-Z0-9_]+\}\}/;
 const PRINTABLE_ASCII = /^[\t\x20-\x7e]*$/;
 
-export const SERVER_VERSION = '3.0.0';
+export const SERVER_VERSION = '3.1.0';
 
 class ProxyError extends Error {}
 
@@ -375,10 +375,11 @@ const RENAMED_MESSAGE =
 	'call_api_with_tag was split by what a call does: call_api_read (GET, HEAD), call_api_create (POST), ' +
 	'call_api_update (PUT, PATCH) and call_api_delete (DELETE). Refresh the tool list and use the one for your method.';
 
-function toolDefinitions(rules: SecretRules) {
-	const tags = Object.entries(rules)
-		.map(([tag, s]) => `{{${tag}}} for ${s.domains.length ? s.domains.join(', ') : 'no host yet (each new host waits for approval)'} (places: ${s.allowIn.join(', ')})`)
-		.join('; ');
+/**
+ * The same for every user: the connector directory publishes the tool list, and clients keep it from the time
+ * they connected. Which keys a user has, and where they may go, comes from list_keys.
+ */
+function toolDefinitions() {
 	const shared =
 		' API keys are written as {{TAG}} placeholders: the server puts the real value in only on hosts the key lists or the user approved on the key manager page (/admin), ' +
 		'and only in the key\'s allowed places (header, url = path/query, body). A call that would send a key to a new host is not sent, and the host waits for the user\'s approval. ' +
@@ -386,7 +387,7 @@ function toolDefinitions(rules: SecretRules) {
 		'any key that appears in a response is masked as [REDACTED:TAG], and calls are limited per minute and per day. ' +
 		'Paths, queries and bodies follow the documentation of the API each key is for, for example the OpenAI API (https://platform.openai.com/docs/api-reference) ' +
 		'or the GitHub REST API (https://docs.github.com/rest). ' +
-		`Keys and the hosts they are for: ${tags || 'none yet (keys are added on the key manager page, /admin)'}.`;
+		"The user's keys, and the hosts each may go to, are listed by list_keys.";
 	return API_TOOLS.map((t) => {
 		const properties: Record<string, unknown> = {
 			url: { type: 'string', description: 'The full http(s) URL to call. May contain {{TAG}} in the path or query.' },
@@ -401,7 +402,8 @@ function toolDefinitions(rules: SecretRules) {
 			title: t.title,
 			description: t.summary + shared,
 			inputSchema: { type: 'object', properties, required: t.methodRequired ? ['url', 'method'] : ['url'] },
-			annotations: t.annotations,
+			// The directory reads the title from the annotations; clients read the top-level one.
+			annotations: { title: t.title, ...t.annotations },
 		};
 	});
 }
@@ -424,6 +426,27 @@ function methodFor(tool: ApiTool, args: Record<string, unknown>): { method: stri
 	return { method: asked ?? tool.methods[0] };
 }
 
+const LIST_KEYS_TOOL = {
+	name: 'list_keys',
+	title: 'List my keys',
+	description:
+		"Lists the user's keys as {{TAG}} placeholders, with the hosts each key may go to (listed with the key or approved by the user) " +
+		'and the places it may be put (header, url, body). Key values are not part of the list.',
+	inputSchema: { type: 'object', properties: {} },
+	annotations: { title: 'List my keys', readOnlyHint: true, openWorldHint: false },
+};
+
+/** Tags, hosts and places only: no value, no hint of one. */
+function listKeys(rules: SecretRules, origin: string) {
+	const keys = Object.entries(rules)
+		.map(([tag, r]) => ({ tag, hosts: r.domains, places: r.allowIn }))
+		.sort((a, b) => a.tag.localeCompare(b.tag));
+	const text = keys.length
+		? keys.map((k) => `{{${k.tag}}} for ${k.hosts.length ? k.hosts.join(', ') : 'no host yet (each new host waits for approval)'} (places: ${k.places.join(', ')})`).join('\n')
+		: `No keys yet. Keys are added on the key manager page: ${origin}/admin`;
+	return { content: [{ type: 'text', text }], structuredContent: { keys } };
+}
+
 // The same link as the /admin prompt, as a tool: clients that don't surface MCP prompts in their UI
 // (claude.ai web, as of 2026-12) can still get it by asking in chat.
 const ADMIN_TOOL = {
@@ -433,7 +456,7 @@ const ADMIN_TOOL = {
 		"Returns the link to Secret MCP Proxy's key manager web page, where keys are added, changed or deleted and new hosts are approved. " +
 		'Real key values are entered on that page rather than in the chat.',
 	inputSchema: { type: 'object', properties: {} },
-	annotations: { readOnlyHint: true, openWorldHint: false },
+	annotations: { title: 'Open key manager', readOnlyHint: true, openWorldHint: false },
 };
 
 // ---------- prompts (slash commands in MCP clients) ----------
@@ -483,13 +506,14 @@ async function handleRpc(rpc: JsonRpcRequest, keys: { rules: SecretRules; secret
 		case 'ping':
 			return rpcResult(rpc.id, {});
 		case 'tools/list':
-			return rpcResult(rpc.id, { tools: [...toolDefinitions(rules), ADMIN_TOOL] });
+			return rpcResult(rpc.id, { tools: [...toolDefinitions(), LIST_KEYS_TOOL, ADMIN_TOOL] });
 		case 'prompts/list':
 			return rpcResult(rpc.id, { prompts: [ADMIN_PROMPT] });
 		case 'prompts/get':
 			if (rpc.params?.name !== ADMIN_PROMPT.name) return rpcError(rpc.id, -32602, `Unknown prompt: ${rpc.params?.name}`);
 			return rpcResult(rpc.id, { description: ADMIN_PROMPT.description, messages: adminPromptMessages(origin) });
 		case 'tools/call': {
+			if (rpc.params?.name === LIST_KEYS_TOOL.name) return rpcResult(rpc.id, listKeys(rules, origin));
 			if (rpc.params?.name === ADMIN_TOOL.name) {
 				const url = `${origin}/admin`;
 				return rpcResult(rpc.id, {
@@ -567,9 +591,10 @@ export async function handleMcp(request: Request, env: McpEnv, user: McpUser): P
 	console.log(JSON.stringify({ mcp: rpc?.method, name: rpc?.params?.name, user: user.id, ...(host ? { host } : {}), client: request.headers.get('User-Agent')?.slice(0, 80) }));
 
 	// Key values only for the one call that sends them: protected values cost an ECDH each, so nothing else
-	// (initialize, ping, the tool list) opens them. The list needs tags and rules only.
+	// (initialize, ping, the tool list) opens them. list_keys needs tags and rules only.
 	const usage = userUsage(env, user.id);
 	const callsApi = rpc?.method === 'tools/call' && API_TOOLS.some((t) => t.name === rpc?.params?.name) && rpc.id !== undefined;
+	const listsKeys = rpc?.method === 'tools/call' && rpc?.params?.name === LIST_KEYS_TOOL.name && rpc.id !== undefined;
 	let rules: SecretRules = {};
 	let secrets: Secrets = {};
 	try {
@@ -580,7 +605,7 @@ export async function handleMcp(request: Request, env: McpEnv, user: McpUser): P
 				return rpcResult(rpc.id, { isError: true, content: [{ type: 'text', text: LOCKED_MESSAGE }] });
 			}
 			secrets = await loadSecrets(env, user.id, user.vault);
-		} else if (rpc?.method === 'tools/list') {
+		} else if (listsKeys) {
 			rules = await loadSecretRules(env, user.id);
 		}
 	} catch (err: any) {
@@ -588,7 +613,7 @@ export async function handleMcp(request: Request, env: McpEnv, user: McpUser): P
 	}
 
 	// The hosts each key's owner approved, beside its stored rules. Read only where they matter.
-	if (rpc?.method === 'tools/list' || callsApi) {
+	if (listsKeys || callsApi) {
 		for (const { tag, host } of (await usage.hostPairs()).approved) {
 			if (secrets[tag]) secrets[tag] = { ...secrets[tag], domains: [...secrets[tag].domains, host] };
 			if (rules[tag]) rules[tag] = { ...rules[tag], domains: [...rules[tag].domains, host] };

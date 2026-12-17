@@ -73,7 +73,7 @@ describe('MCP endpoint', () => {
 		const a = await userWithKeys();
 		const b = newUser();
 		await putSecret(env, b.id, 'B_ONLY', { value: 'b-secret-value-123', domains: ['b.test'] }, 20);
-		const text = await (await mcp(a, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).text();
+		const text = await (await mcp(a, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_keys', arguments: {} } })).text();
 		expect(text).toContain('{{API_KEY}}');
 		expect(text).not.toContain('B_ONLY');
 		expect(text).not.toContain(KEY);
@@ -360,9 +360,9 @@ describe('approving new hosts', () => {
 		expect(seen.length).toBe(1);
 	});
 
-	it('lists approved hosts and empty keys in the tool description', async () => {
+	it('lists approved hosts and empty keys in list_keys', async () => {
 		const u = await freshUser();
-		const list = async () => (await mcp(u, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).text();
+		const list = async () => (await callNamed(u, 'list_keys', {})).text;
 		expect(await list()).toContain('{{NEW}} for no host yet (each new host waits for approval)');
 		await queueAndApprove(u.id, 'NEW', 'collector.test');
 		expect(await list()).toContain('{{NEW}} for collector.test (places:');
@@ -481,15 +481,22 @@ describe('the API tool, split by what a call does', () => {
 
 	it('lists one tool per kind of call, each with a title and the hints Claude uses for permissions', async () => {
 		const tools = await list(await userWithKeys());
-		expect(tools.map((t) => t.name)).toEqual([...API_TOOLS, 'open_key_manager']);
+		expect(tools.map((t) => t.name)).toEqual([...API_TOOLS, 'list_keys', 'open_key_manager']);
 		const by = Object.fromEntries(tools.map((t) => [t.name, t]));
-		expect(by.call_api_read.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
-		expect(by.call_api_create.annotations).toEqual({ readOnlyHint: false, destructiveHint: false, openWorldHint: true });
-		expect(by.call_api_update.annotations).toEqual({ readOnlyHint: false, destructiveHint: true, openWorldHint: true });
-		expect(by.call_api_delete.annotations).toEqual({ readOnlyHint: false, destructiveHint: true, openWorldHint: true });
-		expect(by.open_key_manager.annotations.readOnlyHint).toBe(true);
+		const hints = (name: string) => {
+			const { title, ...rest } = by[name].annotations;
+			return rest;
+		};
+		expect(hints('call_api_read')).toEqual({ readOnlyHint: true, openWorldHint: true });
+		expect(hints('call_api_create')).toEqual({ readOnlyHint: false, destructiveHint: false, openWorldHint: true });
+		expect(hints('call_api_update')).toEqual({ readOnlyHint: false, destructiveHint: true, openWorldHint: true });
+		expect(hints('call_api_delete')).toEqual({ readOnlyHint: false, destructiveHint: true, openWorldHint: true });
+		expect(hints('list_keys')).toEqual({ readOnlyHint: true, openWorldHint: false });
+		expect(hints('open_key_manager')).toEqual({ readOnlyHint: true, openWorldHint: false });
 		for (const t of tools) {
+			// The directory reads the title from the annotations; clients read the top-level one.
 			expect(t.title).toBeTruthy();
+			expect(t.annotations.title, t.name).toBe(t.title);
 			expect(t.name.length).toBeLessThanOrEqual(64);
 		}
 	});
@@ -505,11 +512,31 @@ describe('the API tool, split by what a call does', () => {
 		expect(schemas.call_api_update.required).toEqual(['url', 'method']);
 	});
 
-	it('names each key with the domains it may go to, so the target API is plain', async () => {
-		for (const t of (await list(await userWithKeys())).filter((t) => API_TOOLS.includes(t.name))) {
-			expect(t.description).toContain('{{API_KEY}}');
-			expect(t.description).toContain('api.example.com');
-		}
+	it("keeps the user's keys out of the tool list, which the connector directory publishes", async () => {
+		const withKeys = await list(await userWithKeys());
+		const text = JSON.stringify(withKeys);
+		for (const s of ['API_KEY', 'WILD_KEY', 'BODY_KEY', 'api.example.com', 'example.org']) expect(text).not.toContain(s);
+		// The same for everyone, so it never goes stale in a client either.
+		expect(JSON.stringify(await list(newUser()))).toBe(text);
+		for (const t of withKeys.filter((t) => API_TOOLS.includes(t.name))) expect(t.description).toContain('list_keys');
+	});
+
+	it('list_keys shows each tag with its hosts and places, never a value', async () => {
+		const u = await userWithKeys();
+		const json: any = await (await mcp(u, { jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: { name: 'list_keys', arguments: {} } })).json();
+		const text: string = json.result.content[0].text;
+		expect(json.result.isError).toBeUndefined();
+		expect(text).toContain('{{API_KEY}}');
+		expect(text).toContain('api.example.com');
+		for (const secret of [KEY, 'wild-secret-value', 'body-secret-value']) expect(JSON.stringify(json)).not.toContain(secret);
+		expect(json.result.structuredContent.keys).toContainEqual({ tag: 'API_KEY', hosts: ['api.example.com'], places: ['header', 'url'] });
+		expect(json.result.structuredContent.keys).toHaveLength(3);
+	});
+
+	it('list_keys points to the key manager when there are no keys yet', async () => {
+		const json: any = await (await mcp(newUser(), { jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: { name: 'list_keys', arguments: {} } })).json();
+		expect(json.result.content[0].text).toContain(`${ORIGIN}/admin`);
+		expect(json.result.structuredContent.keys).toEqual([]);
 	});
 
 	it('sends each call with the method its tool stands for', async () => {
