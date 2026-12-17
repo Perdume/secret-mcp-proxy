@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Perdume/secret-mcp-proxy",
+  "title": "Secret MCP Proxy",
+  "description": "AI agents call APIs with {{TAG}} placeholders; your real API keys stay on the server.",
+  "repository": {
+    "url": "https://github.com/Perdume/secret-mcp-proxy",
+    "source": "github"
+  },
+  "websiteUrl": "https://secret-mcp-proxy.secret-mcp-proxy.workers.dev/",
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://secret-mcp-proxy.secret-mcp-proxy.workers.dev/mcp"
+    }
+  ]
+}
