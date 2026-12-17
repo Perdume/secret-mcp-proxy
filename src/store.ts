@@ -19,7 +19,7 @@
  * to a lock the record no longer has, which nothing can open.
  */
 
-import { getPublicSuffix } from 'tldts';
+import { getPublicSuffix, parse } from 'tldts';
 import { MAX_DOMAINS_PER_KEY } from './config';
 import { LocalizedError } from './i18n';
 import { LEGACY_PROTECTION_KEY, parseProtection, sealRecord, type ProtectionNone, type ProtectionOn, type ProtectionState, type Unlocked } from './protection';
@@ -332,7 +332,7 @@ export function approvableHost(host: string): boolean {
 	if (isIPv4(host)) return true;
 	if (host.includes('*') || !DOMAIN_RULE.test(host)) return false;
 	if (/^\d+$/.test(host.split('.').pop() ?? '')) return false;
-	return !isPublicSuffix(host);
+	return !isIcannSuffix(host);
 }
 
 function isIPv4(s: string): boolean {
@@ -344,11 +344,18 @@ function makeHint(value: string): string {
 	return value.length >= HINT_MIN_LENGTH ? `…${value.slice(-4)}` : '';
 }
 
-// A rule that names a public suffix ("co.uk") or a wildcard over one ("*.workers.dev") would send the key
-// to sites anyone can register or create, so it's refused. The list includes the private section
-// (workers.dev, github.io, ...), where anyone can get a subdomain for free.
+// A wildcard over a public suffix ("*.co.uk", "*.workers.dev") would send the key to sites anyone can register
+// or create, so it's refused. The list includes the private section (workers.dev, github.io, httpbin.org, ...),
+// where anyone can get a subdomain for free.
 function isPublicSuffix(host: string): boolean {
 	return getPublicSuffix(host, { allowPrivateDomains: true }) === host;
+}
+
+// The exact host of a private suffix (httpbin.org, workers.dev) is its operator's own site: others only get
+// names under it, which an exact rule doesn't cover. An ICANN suffix (co.uk) is nobody's site, so it stays out.
+function isIcannSuffix(host: string): boolean {
+	const p = parse(host, { allowPrivateDomains: true });
+	return p.publicSuffix === host && p.isIcann === true;
 }
 
 function validate(tag: string, input: SecretInput): { value: string; domains: string[]; allowIn: Placement[] } {
@@ -376,7 +383,8 @@ function validate(tag: string, input: SecretInput): { value: string; domains: st
 		if (/^\d+$/.test(base.split('.').pop() ?? '')) {
 			throw new ValidationError('err.store.ipAddress', { domain: d });
 		}
-		if (/^[a-z0-9.-]+$/.test(base) && isPublicSuffix(base)) {
+		const wildcard = d.startsWith('*.');
+		if (/^[a-z0-9.-]+$/.test(base) && (wildcard ? isPublicSuffix(base) : isIcannSuffix(base))) {
 			throw new ValidationError('err.store.publicSuffix', { domain: d, base });
 		}
 		if (!DOMAIN_RULE.test(d)) throw new ValidationError('err.store.domainFormat', { domain: d });

@@ -29,8 +29,9 @@ describe('per-user secret store', () => {
 	});
 
 	it('tells which hosts can be approved', () => {
-		for (const h of ['api.example.com', '203.0.113.5']) expect(approvableHost(h), h).toBe(true);
-		for (const h of ['*.example.com', 'co.uk', 'workers.dev', '1.2.3', '[::1]', '::1', 'foo..bar', '', 'Api.Example.com']) expect(approvableHost(h), h).toBe(false);
+		// A private public suffix (httpbin.org, workers.dev) is its operator's own host: others only get names under it.
+		for (const h of ['api.example.com', '203.0.113.5', 'httpbin.org', 'workers.dev']) expect(approvableHost(h), h).toBe(true);
+		for (const h of ['*.example.com', 'co.uk', '1.2.3', '[::1]', '::1', 'foo..bar', '', 'Api.Example.com']) expect(approvableHost(h), h).toBe(false);
 	});
 
 	it('keeps values encrypted and returns only metadata to the admin side', async () => {
@@ -84,9 +85,11 @@ describe('per-user secret store', () => {
 		await expect(put('x'.repeat(4096), ['a.test'])).resolves.toBeTruthy();
 		await expect(put('12345678', [])).resolves.toMatchObject({ domains: [] });
 		await expect(put('12345678', ['*'])).rejects.toMatchObject({ key: 'err.store.domainFormat' });
-		for (const d of ['*.com', '*.co.uk', '*.workers.dev', '*.github.io', 'co.uk', 'workers.dev']) {
+		for (const d of ['*.com', '*.co.uk', '*.workers.dev', '*.github.io', '*.httpbin.org', 'co.uk']) {
 			await expect(put('12345678', [d]), d).rejects.toMatchObject({ key: 'err.store.publicSuffix', params: { domain: d } });
 		}
+		// The exact host of a private suffix is one operator's site, so it can be listed; a wildcard over it can't.
+		for (const d of ['httpbin.org', 'github.io', 'workers.dev']) await expect(put('12345678', [d]), d).resolves.toMatchObject({ domains: [d] });
 		for (const d of ['1.2.3.4', '10.0.0.1']) await expect(put('12345678', [d]), d).resolves.toMatchObject({ domains: [d] });
 		for (const d of ['*.3.4', '*.168.1.1', '1.2.3.999', '1.2.3']) await expect(put('12345678', [d]), d).rejects.toMatchObject({ key: 'err.store.ipAddress', params: { domain: d } });
 		await expect(put('12345678', ['https://api.a.test/v1'])).rejects.toMatchObject({ key: 'err.store.domainFormat' });

@@ -75,7 +75,7 @@ export const en: Record<keyof typeof ko, string> = {
 	"security.routing2": "When the AI tries to send a key to a new address, the key is not sent. The address goes to \"Waiting for approval\" in your key manager.",
 	"security.routing3": "Approval happens only in the key manager, after signing in with GitHub. The AI's access cannot approve anything.",
 	"security.routing4": "So even if <strong>prompt injection</strong> makes the AI call an attacker's server, no key leaves until you approve that address.",
-	"security.routing5": "Public suffixes where anyone can register a name (such as <code>*.com</code> or <code>*.github.io</code>) cannot be allowed.",
+	"security.routing5": "Wildcards over public suffixes where anyone can register a name (such as <code>*.com</code> or <code>*.github.io</code>) cannot be allowed.",
 	"security.routing6": "Redirects are not followed. Requests never go to private or internal network addresses.",
 	"security.redactHeading": "If a response contains your key",
 	"security.redactLede": "Some APIs echo the key back. Before the AI sees a response, the server replaces the key with <code>[REDACTED:TAG]</code>.",

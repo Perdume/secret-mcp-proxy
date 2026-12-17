@@ -75,7 +75,7 @@ export const ja: Record<keyof typeof ko, string> = {
 	"security.routing2": "AI が初めてのアドレスにキーを送ろうとすると、キーは送らず、そのアドレスをキー管理画面の「承認待ち」に入れます。",
 	"security.routing3": "承認できるのは GitHub でログインしたキー管理画面だけです。AI が持つアクセス権では承認できません。",
 	"security.routing4": "そのため<strong>プロンプトインジェクション</strong>で AI が攻撃者のサーバーにリクエストしても、そのアドレスを承認するまでキーは送られません。",
-	"security.routing5": "誰でもアドレスを作れる公開ドメイン（<code>*.com</code>、<code>*.github.io</code> など）は許可リストに入れられません。",
+	"security.routing5": "誰でもアドレスを作れる公開ドメイン全体へのワイルドカード（<code>*.com</code>、<code>*.github.io</code> など）は許可リストに入れられません。",
 	"security.routing6": "リダイレクトはたどりません。プライベートや内部ネットワークのアドレスにはリクエストを送りません。",
 	"security.redactHeading": "レスポンスにキーが含まれていたら",
 	"security.redactLede": "API がレスポンスにキーをそのまま返すことがあります。サーバーはレスポンスを AI に渡す前に、キーを <code>[REDACTED:タグ]</code> で隠します。",

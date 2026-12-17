@@ -78,7 +78,7 @@ export const ko = {
 	"security.routing2": "AI가 처음 보는 주소로 키를 보내려 하면, 키는 보내지 않고 그 주소를 키 관리 화면의 \"승인 대기\"에 올립니다.",
 	"security.routing3": "승인은 GitHub로 로그인한 키 관리 화면에서만 할 수 있습니다. AI가 가진 접속 권한으로는 승인할 수 없습니다.",
 	"security.routing4": "그래서 <strong>프롬프트 인젝션</strong>으로 AI가 공격자 서버에 요청하더라도, 내가 그 주소를 승인하기 전에는 키가 나가지 않습니다.",
-	"security.routing5": "누구나 주소를 만들 수 있는 공개 도메인(<code>*.com</code>, <code>*.github.io</code> 같은 것)은 허용 목록에 넣을 수 없습니다.",
+	"security.routing5": "누구나 주소를 만들 수 있는 공개 도메인 전체에 거는 와일드카드(<code>*.com</code>, <code>*.github.io</code> 같은 것)는 허용 목록에 넣을 수 없습니다.",
 	"security.routing6": "리다이렉트는 따라가지 않습니다. 사설·내부 네트워크 주소로는 요청이 나가지 않습니다.",
 	"security.redactHeading": "응답에 키가 섞여 나오면",
 	"security.redactLede": "API가 응답에 키를 그대로 돌려주는 경우가 있습니다. 서버는 응답을 AI에게 넘기기 전에 키를 <code>[REDACTED:태그]</code>로 가립니다.",

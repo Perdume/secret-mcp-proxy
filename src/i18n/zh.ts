@@ -75,7 +75,7 @@ export const zh: Record<keyof typeof ko, string> = {
 	"security.routing2": "当 AI 想把密钥发往一个新地址时，密钥不会发出，该地址会进入密钥管理页面的\"等待批准\"。",
 	"security.routing3": "只有在用 GitHub 登录的密钥管理页面才能批准。AI 拥有的访问权限无法批准任何地址。",
 	"security.routing4": "因此即使<strong>提示词注入</strong>让 AI 请求攻击者的服务器，在你批准该地址之前密钥也不会发出。",
-	"security.routing5": "任何人都能注册地址的公共域名（如 <code>*.com</code>、<code>*.github.io</code>）不能加入允许列表。",
+	"security.routing5": "指向任何人都能注册地址的公共域名的通配符（如 <code>*.com</code>、<code>*.github.io</code>）不能加入允许列表。",
 	"security.routing6": "不跟随重定向。请求不会发往私有或内部网络地址。",
 	"security.redactHeading": "如果响应中出现密钥",
 	"security.redactLede": "有些 API 会在响应中原样返回密钥。服务器在把响应交给 AI 之前，会把密钥替换成 <code>[REDACTED:标签]</code>。",
