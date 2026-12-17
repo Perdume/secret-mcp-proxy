@@ -164,7 +164,7 @@ export function htmlResponse(opts: {
 	headers.append('Vary', 'Cookie');
 	const html = `<!doctype html>
 <html lang="${HTML_LANG[opts.locale]}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(opts.title)}</title><style nonce="${nonce}">${CSS}</style></head>
+<title>${escapeHtml(opts.title)}</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="icon" href="/icon.png" type="image/png" sizes="512x512"><style nonce="${nonce}">${CSS}</style></head>
 <body><main${opts.width ? ` class="${opts.width}"` : ''}>${opts.switcher ? switcher(opts.locale) : ''}<header class="masthead"><a class="mark" href="/">Secret MCP Proxy</a>${opts.nav ?? ''}</header>${opts.body}</main>${opts.script ? `<script nonce="${nonce}">${opts.script}</script>` : ''}</body></html>`;
 	return new Response(html, { status: opts.status ?? 200, headers });
 }

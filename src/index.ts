@@ -35,6 +35,7 @@ import { fromB64u } from './vault';
 import { globalUsage, userUsage } from './usage';
 import { langSwitch, resolveLocale, t } from './i18n';
 import { consentPage, errorPage, landingPage, securityPage } from './pages';
+import { iconResponse } from './icon';
 export { Usage } from './usage';
 
 export interface Env extends AdminEnv {
@@ -166,6 +167,8 @@ const defaultHandler = {
 		if (switched) return switched;
 		const url = new URL(request.url);
 		const path = url.pathname;
+		const icon = iconResponse(request, path);
+		if (icon) return icon;
 
 		if (path === '/authorize') {
 			if (request.method === 'GET') return authorizeGet(request, env);
