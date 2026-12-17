@@ -1,6 +1,6 @@
 # secret-mcp-proxy
 
-[English](README.md) | 한국어
+[English](README.md) | 한국어 | [日本語](README.ja.md) | [简体中文](README.zh.md)
 
 AI 에이전트가 **API 키를 보지 않고** 외부 API를 호출하게 해주는 원격 MCP 서버입니다 (Cloudflare Workers).
 GitHub 계정이 있으면 누구나 가입해서 자기 키를 등록하고 자기 에이전트에 연결할 수 있습니다.

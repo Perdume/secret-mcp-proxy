@@ -1,6 +1,6 @@
 # secret-mcp-proxy
 
-English | [한국어](README.ko.md)
+English | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh.md)
 
 A remote MCP server that lets AI agents call external APIs **without ever seeing your API keys** (Cloudflare Workers).
 Anyone with a GitHub account can sign up, register their own keys and connect their own agents.
