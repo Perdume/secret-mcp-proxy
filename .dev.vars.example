@@ -1,0 +1,9 @@
+# Copy to .dev.vars for `npm run dev` (.dev.vars is gitignored). In production use `npx wrangler secret put <NAME>`.
+# A separate GitHub OAuth App for local dev, with callback URLs http://localhost:8787/callback and http://localhost:8787/callback/admin
+# Limits and OPERATOR_GITHUB_IDS come from wrangler.jsonc vars; override them here for local tests if needed.
+GITHUB_CLIENT_ID="..."
+GITHUB_CLIENT_SECRET="..."
+# node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+MASTER_KEY="..."
+# node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+COOKIE_SECRET="..."

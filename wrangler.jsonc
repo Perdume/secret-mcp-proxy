@@ -1,0 +1,42 @@
+{
+	"name": "secret-mcp-proxy",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-08",
+	// SSRF protection for outbound fetches (CIMD documents and the proxied API calls): public addresses only.
+	"compatibility_flags": ["global_fetch_strictly_public"],
+	"observability": {
+		"enabled": true,
+	},
+	"kv_namespaces": [
+		// OAuth clients, grants and tokens (stored hashed/encrypted by the library)
+		{ "binding": "OAUTH_KV", "id": "<your OAUTH_KV namespace id>" },
+		// API keys added on /admin, AES-GCM encrypted with MASTER_KEY
+		{ "binding": "SECRETS_KV", "id": "<your SECRETS_KV namespace id>" },
+	],
+	// Per-user and service-wide usage counters, suspension flags and the seat list (src/usage.ts)
+	"durable_objects": {
+		"bindings": [{ "name": "USAGE", "class_name": "Usage" }],
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Usage"] }],
+	"ratelimits": [
+		// Endpoints reachable before sign-in, per client IP
+		{ "name": "PUBLIC_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } },
+		// Key and account writes on /admin, per user
+		{ "name": "WRITE_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },
+	],
+	"vars": {
+		// GitHub numeric IDs of the operators (comma-separated). Anyone else can sign up as a user.
+		"OPERATOR_GITHUB_IDS": "",
+		// Optional overrides (strings), defaults in src/config.ts:
+		// MIN_GITHUB_ACCOUNT_AGE_DAYS 30, PER_MINUTE_LIMIT 30, DAILY_CALL_LIMIT 500,
+		// GLOBAL_DAILY_CALL_LIMIT 5000, MAX_USERS 200, MAX_TAGS_PER_USER 20,
+		// MCP_DAILY_REQUEST_LIMIT 2000, DAILY_WRITE_LIMIT 100, DAILY_REGISTRATION_LIMIT 300,
+		// DAILY_CONNECT_LIMIT 200
+		// SECURITY_CONTACT: an email address or https:// URL for security reports, shown on /security (CONTACT when unset)
+		// Named on /privacy and /terms as the operator and person responsible for personal data, and their contact
+		// (an email address or https:// URL). Tests run with both empty (vitest.config.mts).
+		"OPERATOR_NAME": "",
+		"CONTACT": "",
+	},
+	// Secrets (npx wrangler secret put <NAME>): GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, MASTER_KEY, COOKIE_SECRET
+}
