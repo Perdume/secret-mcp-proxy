@@ -25,7 +25,7 @@ MCP 客户端 ──(OAuth 令牌：用户 A)──▶ Worker ──{{TAG}} → 
 ## 功能
 
 - **MCP 工具**
-  - `call_api_with_tag`：把 `{{TAG}}` 放在请求头（默认）、URL（路径或查询）或请求体中调用 HTTP(S) API
+  - `call_api_read`（GET、HEAD）、`call_api_create`（POST）、`call_api_update`（PUT、PATCH）、`call_api_delete`（DELETE）：把 `{{TAG}}` 放在请求头（默认）、URL（路径或查询）或请求体中调用 HTTP(S) API。按调用类型分成不同工具，客户端可以让读取直接运行、修改先确认（每个工具都带有 `readOnlyHint` 或 `destructiveHint`）
   - `open_key_manager`：密钥管理页面的链接
 - **MCP 提示** `admin`：在 Claude Code 中为 `/mcp__secret-proxy__admin`
 - **注册与连接：** OAuth 2.1（[`@cloudflare/workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider)）。授权页面之后用 GitHub 登录。首次登录即注册（仅限创建满 30 天的 GitHub 账号）

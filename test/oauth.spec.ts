@@ -46,7 +46,7 @@ describe('OAuth', () => {
 
 		const res = await listTools(await tokenFor(flow));
 		expect(res.status).toBe(200);
-		expect(await res.text()).toContain('call_api_with_tag');
+		expect(await res.text()).toContain('call_api_read');
 	});
 
 	it('refuses new GitHub accounts at the callback', async () => {

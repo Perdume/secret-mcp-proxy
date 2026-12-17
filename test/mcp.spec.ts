@@ -20,9 +20,17 @@ let nextId = 1;
 function mcp(user: { id: number; login: string }, body: unknown, e = env) {
 	return handleMcp(new Request(`${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify(body) }), e, { ...user, vault: null });
 }
-async function callTool(user: { id: number; login: string }, args: Record<string, unknown>, e = env) {
-	const json: any = await (await mcp(user, { jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: { name: 'call_api_with_tag', arguments: args } }, e)).json();
+/** The API tool for an HTTP method, as a client picks it from the tool list. */
+const toolFor = (method?: unknown) =>
+	({ POST: 'call_api_create', PUT: 'call_api_update', PATCH: 'call_api_update', DELETE: 'call_api_delete' } as Record<string, string>)[
+		String(method ?? 'GET').toUpperCase()
+	] ?? 'call_api_read';
+async function callNamed(user: { id: number; login: string }, name: string, args: Record<string, unknown>, e = env) {
+	const json: any = await (await mcp(user, { jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: { name, arguments: args } }, e)).json();
 	return { isError: json.result.isError === true, text: json.result.content[0].text as string };
+}
+async function callTool(user: { id: number; login: string }, args: Record<string, unknown>, e = env) {
+	return callNamed(user, toolFor(args.method), args, e);
 }
 /** Counts upstream calls; answers 200 "ok" unless given a handler. */
 function countUpstream(handler: (req: Request) => Response = () => new Response('ok')) {
@@ -72,7 +80,7 @@ describe('MCP endpoint', () => {
 	});
 });
 
-describe('call_api_with_tag', () => {
+describe('API tools', () => {
 	it('injects into a header for an allowed domain, does not follow redirects, and redacts echoes', async () => {
 		const u = await userWithKeys();
 		const seen = countUpstream((req) => Response.json({ auth: req.headers.get('authorization'), b64: btoa(KEY) }));
@@ -355,9 +363,9 @@ describe('approving new hosts', () => {
 	it('lists approved hosts and empty keys in the tool description', async () => {
 		const u = await freshUser();
 		const list = async () => (await mcp(u, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).text();
-		expect(await list()).toContain('{{NEW}} (domains: none approved yet;');
+		expect(await list()).toContain('{{NEW}} for no host yet (each new host waits for approval)');
 		await queueAndApprove(u.id, 'NEW', 'collector.test');
-		expect(await list()).toContain('{{NEW}} (domains: collector.test;');
+		expect(await list()).toContain('{{NEW}} for collector.test (places:');
 	});
 
 	it('does not count blocked calls', async () => {
@@ -463,5 +471,98 @@ describe('response decoding', () => {
 		const u = await userWithKeys();
 		countUpstream(() => new Response('hello', { headers: { 'Content-Type': 'text/plain; charset=nope' } }));
 		expect(await body(u)).toBe('hello');
+	});
+});
+
+describe('the API tool, split by what a call does', () => {
+	const API_TOOLS = ['call_api_read', 'call_api_create', 'call_api_update', 'call_api_delete'];
+	const list = async (u: { id: number; login: string }) =>
+		((await (await mcp(u, { jsonrpc: '2.0', id: nextId++, method: 'tools/list' })).json()) as any).result.tools as any[];
+
+	it('lists one tool per kind of call, each with a title and the hints Claude uses for permissions', async () => {
+		const tools = await list(await userWithKeys());
+		expect(tools.map((t) => t.name)).toEqual([...API_TOOLS, 'open_key_manager']);
+		const by = Object.fromEntries(tools.map((t) => [t.name, t]));
+		expect(by.call_api_read.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
+		expect(by.call_api_create.annotations).toEqual({ readOnlyHint: false, destructiveHint: false, openWorldHint: true });
+		expect(by.call_api_update.annotations).toEqual({ readOnlyHint: false, destructiveHint: true, openWorldHint: true });
+		expect(by.call_api_delete.annotations).toEqual({ readOnlyHint: false, destructiveHint: true, openWorldHint: true });
+		expect(by.open_key_manager.annotations.readOnlyHint).toBe(true);
+		for (const t of tools) {
+			expect(t.title).toBeTruthy();
+			expect(t.name.length).toBeLessThanOrEqual(64);
+		}
+	});
+
+	it('takes only its own methods, and a body only where one can be sent', async () => {
+		const by = Object.fromEntries((await list(newUser())).map((t) => [t.name, t.inputSchema.properties]));
+		expect(by.call_api_read.method.enum).toEqual(['GET', 'HEAD']);
+		expect(by.call_api_read.body).toBeUndefined();
+		expect(by.call_api_create.method).toBeUndefined();
+		expect(by.call_api_update.method.enum).toEqual(['PUT', 'PATCH']);
+		expect(by.call_api_delete.method).toBeUndefined();
+		const schemas = Object.fromEntries((await list(newUser())).map((t) => [t.name, t.inputSchema]));
+		expect(schemas.call_api_update.required).toEqual(['url', 'method']);
+	});
+
+	it('names each key with the domains it may go to, so the target API is plain', async () => {
+		for (const t of (await list(await userWithKeys())).filter((t) => API_TOOLS.includes(t.name))) {
+			expect(t.description).toContain('{{API_KEY}}');
+			expect(t.description).toContain('api.example.com');
+		}
+	});
+
+	it('sends each call with the method its tool stands for', async () => {
+		const u = await userWithKeys();
+		const seen = countUpstream();
+		const url = 'https://api.example.com/v1/things';
+		const headers = { Authorization: 'Bearer {{API_KEY}}' };
+		expect((await callNamed(u, 'call_api_read', { url, headers })).isError).toBe(false);
+		expect((await callNamed(u, 'call_api_read', { url, headers, method: 'HEAD' })).isError).toBe(false);
+		expect((await callNamed(u, 'call_api_create', { url, headers, body: '{}' })).isError).toBe(false);
+		expect((await callNamed(u, 'call_api_update', { url, headers, method: 'PATCH', body: '{}' })).isError).toBe(false);
+		expect((await callNamed(u, 'call_api_delete', { url, headers })).isError).toBe(false);
+		expect(seen.map((r) => r.method)).toEqual(['GET', 'HEAD', 'POST', 'PATCH', 'DELETE']);
+	});
+
+	it("refuses a method that isn't its own and names the tool to use, sending nothing", async () => {
+		const u = await userWithKeys();
+		const seen = countUpstream();
+		const url = 'https://api.example.com/v1/things';
+		const cases: [string, Record<string, unknown>, string][] = [
+			['call_api_read', { url, method: 'POST' }, 'call_api_create'],
+			['call_api_read', { url, method: 'DELETE' }, 'call_api_delete'],
+			['call_api_create', { url, method: 'GET' }, 'call_api_read'],
+			['call_api_update', { url, method: 'POST' }, 'call_api_create'],
+			['call_api_update', { url }, 'PUT or PATCH'],
+			['call_api_delete', { url, method: 'PUT' }, 'call_api_update'],
+		];
+		for (const [tool, args, hint] of cases) {
+			const r = await callNamed(u, tool, args);
+			expect(r.isError, `${tool} ${JSON.stringify(args)}`).toBe(true);
+			expect(r.text).toContain(hint);
+		}
+		expect(seen).toHaveLength(0);
+	});
+
+	it('refuses a body on a read instead of dropping it', async () => {
+		const u = await userWithKeys();
+		const seen = countUpstream();
+		const r = await callNamed(u, 'call_api_read', { url: 'https://api.example.com/v1/q', body: '{"q":1}' });
+		expect(r.isError).toBe(true);
+		expect(r.text).toContain('call_api_create');
+		expect(seen).toHaveLength(0);
+	});
+
+	it('answers the old single tool with the new names', async () => {
+		const u = await userWithKeys();
+		const json: any = await (await mcp(u, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'call_api_with_tag', arguments: { url: 'https://api.example.com/' } } })).json();
+		expect(json.error.code).toBe(-32602);
+		for (const name of API_TOOLS) expect(json.error.message).toContain(name);
+	});
+
+	it("describes what the tools do without telling the model how to behave", async () => {
+		const tools = await list(await userWithKeys());
+		for (const t of tools) expect(t.description).not.toMatch(/\b(tell the user|show the link|you must|always|never)\b/i);
 	});
 });

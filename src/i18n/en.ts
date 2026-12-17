@@ -11,7 +11,7 @@ export const en: Record<keyof typeof ko, string> = {
 	"consent.fromDomain": "This app is published by <strong>{domain}</strong>.",
 	"consent.unverified": "This app registered itself, so its name has not been verified.",
 	"consent.loopback": "This access goes to <strong>an app on this computer</strong>. Continue only if you just started connecting from that app.",
-	"consent.what": "If you allow it, this app can call APIs with <strong>your keys</strong> through the <code>call_api_with_tag</code> tool. The app only sees <span class=\"keytag\">{{TAG}}</span>, never the key values.",
+	"consent.what": "If you allow it, this app can call APIs with <strong>your keys</strong> through the <code>call_api_read</code>, <code>call_api_create</code>, <code>call_api_update</code> and <code>call_api_delete</code> tools. The app only sees <span class=\"keytag\">{{TAG}}</span>, never the key values.",
 	"consent.redirect": "Access will be sent to: <strong>{host}</strong>",
 	"consent.next": "Next you sign in with GitHub. If it's your first time, that GitHub account signs you up. You can disconnect at any time from the key manager.",
 	"consent.approve": "Allow and sign in with GitHub",

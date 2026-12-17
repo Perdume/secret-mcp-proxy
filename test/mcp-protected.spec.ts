@@ -24,7 +24,7 @@ async function rpc(token: string, method: string, params: unknown = {}) {
 }
 
 const useKey = (token: string) =>
-	rpc(token, 'tools/call', { name: 'call_api_with_tag', arguments: { url: 'https://api.upstream.test/v1/echo', headers: { Authorization: 'Bearer {{OPENAI}}' } } });
+	rpc(token, 'tools/call', { name: 'call_api_read', arguments: { url: 'https://api.upstream.test/v1/echo', headers: { Authorization: 'Bearer {{OPENAI}}' } } });
 
 function captureUpstream() {
 	const seen: string[] = [];

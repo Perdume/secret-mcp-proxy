@@ -52,7 +52,7 @@ async function rpc(token: string, method: string, params: unknown = {}) {
 }
 
 async function useTag(token: string, url: string, tag = 'CANDY_KEY') {
-	const { body } = await rpc(token, 'tools/call', { name: 'call_api_with_tag', arguments: { url, headers: { Authorization: `Bearer {{${tag}}}` } } });
+	const { body } = await rpc(token, 'tools/call', { name: 'call_api_read', arguments: { url, headers: { Authorization: `Bearer {{${tag}}}` } } });
 	return { isError: body.result.isError === true, text: body.result.content[0].text as string };
 }
 
@@ -99,7 +99,7 @@ describe("an attacker who knows the victim's tag but not the victim's account", 
 	it("can't send tagless calls to the victim's hosts", async () => {
 		const { attacker } = await victimAndAttacker();
 		const up = captureUpstream();
-		const { body } = await rpc(attacker.token, 'tools/call', { name: 'call_api_with_tag', arguments: { url: 'https://api.github.com/repos/o/r' } });
+		const { body } = await rpc(attacker.token, 'tools/call', { name: 'call_api_read', arguments: { url: 'https://api.github.com/repos/o/r' } });
 		expect(body.result.isError).toBe(true);
 		expect(up.seen).toHaveLength(0);
 	});

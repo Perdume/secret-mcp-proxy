@@ -11,7 +11,7 @@ export const zh: Record<keyof typeof ko, string> = {
 	"consent.fromDomain": "这是由 <strong>{domain}</strong> 发布的应用。",
 	"consent.unverified": "该应用是自行注册的，名称未经验证。",
 	"consent.loopback": "此访问权限将发送到<strong>这台电脑上的应用</strong>。只有当你刚刚在该应用中发起连接时才继续。",
-	"consent.what": "允许后，该应用可以通过 <code>call_api_with_tag</code> 工具使用<strong>你的密钥</strong>调用 API。应用只能看到 <span class=\"keytag\">{{标签}}</span>，看不到密钥本身。",
+	"consent.what": "允许后，该应用可以通过 <code>call_api_read</code>、<code>call_api_create</code>、<code>call_api_update</code> 和 <code>call_api_delete</code> 工具使用<strong>你的密钥</strong>调用 API。应用只能看到 <span class=\"keytag\">{{标签}}</span>，看不到密钥本身。",
 	"consent.redirect": "访问权限将发送到: <strong>{host}</strong>",
 	"consent.next": "下一步将使用 GitHub 登录。首次登录会用该 GitHub 账号注册。你可以随时在密钥管理页面断开连接。",
 	"consent.approve": "允许并使用 GitHub 登录",

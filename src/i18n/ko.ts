@@ -14,7 +14,7 @@ export const ko = {
 	"consent.fromDomain": "<strong>{domain}</strong>에서 배포한 앱입니다.",
 	"consent.unverified": "스스로 등록한 앱이라 이름은 확인되지 않았습니다.",
 	"consent.loopback": "이 접근 권한은 <strong>이 컴퓨터의 앱</strong>으로 보내집니다. 방금 그 앱에서 연결을 시작한 경우에만 계속하세요.",
-	"consent.what": "허용하면 이 앱이 <code>call_api_with_tag</code> 도구로 <strong>내 키</strong>를 써서 API를 호출할 수 있습니다. 앱은 <span class=\"keytag\">{{태그}}</span>만 보고, 키 값 자체는 볼 수 없습니다.",
+	"consent.what": "허용하면 이 앱이 <code>call_api_read</code>·<code>call_api_create</code>·<code>call_api_update</code>·<code>call_api_delete</code> 도구로 <strong>내 키</strong>를 써서 API를 호출할 수 있습니다. 앱은 <span class=\"keytag\">{{태그}}</span>만 보고, 키 값 자체는 볼 수 없습니다.",
 	"consent.redirect": "접근 권한이 보내질 곳: <strong>{host}</strong>",
 	"consent.next": "다음 단계에서 GitHub로 로그인합니다. 처음이면 그 GitHub 계정으로 가입됩니다. 연결은 키 관리 페이지에서 언제든 끊을 수 있습니다.",
 	"consent.approve": "허용하고 GitHub로 로그인",

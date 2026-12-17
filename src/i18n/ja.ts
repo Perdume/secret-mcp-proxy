@@ -11,7 +11,7 @@ export const ja: Record<keyof typeof ko, string> = {
 	"consent.fromDomain": "<strong>{domain}</strong> が公開しているアプリです。",
 	"consent.unverified": "このアプリは自分で登録したため、名前は確認されていません。",
 	"consent.loopback": "このアクセス権は<strong>このコンピューター上のアプリ</strong>に送られます。そのアプリから接続を始めたばかりの場合にだけ続けてください。",
-	"consent.what": "許可すると、このアプリは <code>call_api_with_tag</code> ツールで<strong>あなたのキー</strong>を使って API を呼び出せます。アプリに見えるのは <span class=\"keytag\">{{タグ}}</span> だけで、キーの値そのものは見えません。",
+	"consent.what": "許可すると、このアプリは <code>call_api_read</code>・<code>call_api_create</code>・<code>call_api_update</code>・<code>call_api_delete</code> ツールで<strong>あなたのキー</strong>を使って API を呼び出せます。アプリに見えるのは <span class=\"keytag\">{{タグ}}</span> だけで、キーの値そのものは見えません。",
 	"consent.redirect": "アクセス権の送信先: <strong>{host}</strong>",
 	"consent.next": "次に GitHub でログインします。初めての場合は、その GitHub アカウントで登録されます。接続はキー管理ページからいつでも解除できます。",
 	"consent.approve": "許可して GitHub でログイン",

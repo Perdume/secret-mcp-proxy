@@ -25,7 +25,7 @@ MCP クライアント ──(OAuth トークン：ユーザー A)──▶ Work
 ## 機能
 
 - **MCP ツール**
-  - `call_api_with_tag`：`{{TAG}}` をヘッダー（既定）、URL（パスやクエリ）、本文に入れて HTTP(S) API を呼び出す
+  - `call_api_read`（GET、HEAD）、`call_api_create`（POST）、`call_api_update`（PUT、PATCH）、`call_api_delete`（DELETE）：`{{TAG}}` をヘッダー（既定）、URL（パスやクエリ）、本文に入れて HTTP(S) API を呼び出す。呼び出しの種類ごとにツールを分け、クライアントが読み取りはそのまま実行し、変更は確認できるようにしている（各ツールに `readOnlyHint` か `destructiveHint`）
   - `open_key_manager`：キー管理ページへのリンク
 - **MCP プロンプト** `admin`：Claude Code では `/mcp__secret-proxy__admin`
 - **登録と接続：** OAuth 2.1（[`@cloudflare/workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider)）。同意画面のあと GitHub でログイン。初めてのログインで登録されます（作成から 30 日以上たった GitHub アカウントのみ）

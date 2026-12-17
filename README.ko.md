@@ -25,7 +25,7 @@ MCP 클라이언트 ──(OAuth 토큰: 사용자 A)──▶ Worker ──{{TA
 ## 기능
 
 - **MCP 도구**
-  - `call_api_with_tag`: `{{TAG}}`를 헤더(기본), URL(경로/쿼리), 본문에 넣어 HTTP(S) API 호출
+  - `call_api_read`(GET, HEAD), `call_api_create`(POST), `call_api_update`(PUT, PATCH), `call_api_delete`(DELETE): `{{TAG}}`를 헤더(기본), URL(경로/쿼리), 본문에 넣어 HTTP(S) API 호출. 호출 종류마다 도구를 나눠서, 클라이언트가 읽기는 바로 실행하고 변경은 확인을 받게 함(도구마다 `readOnlyHint`나 `destructiveHint` 표시)
   - `open_key_manager`: 키 관리 페이지 링크
 - **MCP 프롬프트** `admin`: Claude Code에서 `/mcp__secret-proxy__admin`
 - **가입·접속:** OAuth 2.1 ([`@cloudflare/workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider)). 동의 화면 → GitHub 로그인. 처음 로그인하면 가입됩니다(만든 지 30일 지난 GitHub 계정만)

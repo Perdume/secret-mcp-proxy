@@ -55,7 +55,7 @@ const TAG_REGEX = /\{\{([A-Z0-9_]+)\}\}/g;
 const HAS_TAG = /\{\{[A-Z0-9_]+\}\}/;
 const PRINTABLE_ASCII = /^[\t\x20-\x7e]*$/;
 
-export const SERVER_VERSION = '2.7.1';
+export const SERVER_VERSION = '3.0.0';
 
 class ProxyError extends Error {}
 
@@ -308,30 +308,120 @@ function rpcError(id: JsonRpcRequest['id'], code: number, message: string, statu
 	return Response.json({ jsonrpc: '2.0', id: id ?? null, error: { code, message } }, { status });
 }
 
-function toolDefinition(rules: SecretRules) {
+/**
+ * One tool per kind of call, so a client can let reads run on their own and ask before changes: Anthropic's
+ * connector directory refuses a single tool that takes both safe and unsafe methods. All four share
+ * executeProxy; a tool only fixes which methods it sends.
+ */
+interface ApiTool {
+	name: string;
+	title: string;
+	methods: string[];
+	/** Whether the caller picks among `methods` (the first is the default, unless `methodRequired`). */
+	pickMethod: boolean;
+	methodRequired: boolean;
+	withBody: boolean;
+	summary: string;
+	annotations: { readOnlyHint: boolean; destructiveHint?: boolean; openWorldHint: boolean };
+}
+
+export const API_TOOLS: ApiTool[] = [
+	{
+		name: 'call_api_read',
+		title: 'Read from an API (GET, HEAD)',
+		methods: ['GET', 'HEAD'],
+		pickMethod: true,
+		methodRequired: false,
+		withBody: false,
+		summary: 'Sends a GET (default) or HEAD request to an HTTP(S) API, for reading data. It sends no request body.',
+		annotations: { readOnlyHint: true, openWorldHint: true },
+	},
+	{
+		name: 'call_api_create',
+		title: 'Send to an API (POST)',
+		methods: ['POST'],
+		pickMethod: false,
+		methodRequired: false,
+		withBody: true,
+		summary: 'Sends a POST request to an HTTP(S) API, for calls that create something or run an action, such as a chat completion.',
+		annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+	},
+	{
+		name: 'call_api_update',
+		title: 'Change data through an API (PUT, PATCH)',
+		methods: ['PUT', 'PATCH'],
+		pickMethod: true,
+		methodRequired: true,
+		withBody: true,
+		summary: 'Sends a PUT or PATCH request to an HTTP(S) API, for calls that change existing data.',
+		annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+	},
+	{
+		name: 'call_api_delete',
+		title: 'Delete data through an API (DELETE)',
+		methods: ['DELETE'],
+		pickMethod: false,
+		methodRequired: false,
+		withBody: true,
+		summary: 'Sends a DELETE request to an HTTP(S) API, for calls that delete data.',
+		annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+	},
+];
+
+const toolForMethod = (method: string) => API_TOOLS.find((t) => t.methods.includes(method));
+
+/** What the old single tool's callers get: its name was split by method in 3.0.0. */
+const RENAMED_MESSAGE =
+	'call_api_with_tag was split by what a call does: call_api_read (GET, HEAD), call_api_create (POST), ' +
+	'call_api_update (PUT, PATCH) and call_api_delete (DELETE). Refresh the tool list and use the one for your method.';
+
+function toolDefinitions(rules: SecretRules) {
 	const tags = Object.entries(rules)
-		.map(([tag, s]) => `{{${tag}}} (domains: ${s.domains.length ? s.domains.join(', ') : 'none approved yet'}; places: ${s.allowIn.join(', ')})`)
+		.map(([tag, s]) => `{{${tag}}} for ${s.domains.length ? s.domains.join(', ') : 'no host yet (each new host waits for approval)'} (places: ${s.allowIn.join(', ')})`)
 		.join('; ');
-	return {
-		name: 'call_api_with_tag',
-		title: 'API call with secret tags',
-		description:
-			'Calls an external HTTP(S) API with {{TAG}} placeholders in place of real API keys. A tag becomes the real value only on hosts its domains name or the user approved, and only in its allowed places (header, url = path/query, body). ' +
-			'A tag sent to a new host is blocked and nothing is sent; the host waits for the user to approve it on the key manager page (/admin), then the call can be made again. ' +
-			'Each tag can be used once per request, and calls without a tag can still only go to the hosts your keys may go to. Calls are limited per minute and per day. ' +
-			'Redirects are not followed, and any key that appears in a response is masked as [REDACTED:TAG]. ' +
-			`Available tags: ${tags || '(none: add them on the key manager page, /admin)'}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				url: { type: 'string', description: 'The full http(s) URL to call. May contain {{TAG}} in the path or query.' },
-				method: { type: 'string', enum: ALLOWED_METHODS },
-				headers: { type: 'object', additionalProperties: { type: 'string' }, description: 'For example {"Authorization": "Bearer {{OPENAI_KEY}}"}' },
-				body: { type: 'string', description: 'The request body (a JSON string, for example)' },
-			},
-			required: ['url'],
-		},
-	};
+	const shared =
+		' API keys are written as {{TAG}} placeholders: the server puts the real value in only on hosts the key lists or the user approved on the key manager page (/admin), ' +
+		'and only in the key\'s allowed places (header, url = path/query, body). A call that would send a key to a new host is not sent, and the host waits for the user\'s approval. ' +
+		'Each tag can be used once per request, calls without a tag can only go to hosts the user\'s keys may go to, redirects are not followed, ' +
+		'any key that appears in a response is masked as [REDACTED:TAG], and calls are limited per minute and per day. ' +
+		'Paths, queries and bodies follow the documentation of the API each key is for, for example the OpenAI API (https://platform.openai.com/docs/api-reference) ' +
+		'or the GitHub REST API (https://docs.github.com/rest). ' +
+		`Keys and the hosts they are for: ${tags || 'none yet (keys are added on the key manager page, /admin)'}.`;
+	return API_TOOLS.map((t) => {
+		const properties: Record<string, unknown> = {
+			url: { type: 'string', description: 'The full http(s) URL to call. May contain {{TAG}} in the path or query.' },
+		};
+		if (t.pickMethod) {
+			properties.method = { type: 'string', enum: t.methods, description: t.methodRequired ? t.methods.join(' or ') : `${t.methods.join(' or ')} (default ${t.methods[0]})` };
+		}
+		properties.headers = { type: 'object', additionalProperties: { type: 'string' }, description: 'For example {"Authorization": "Bearer {{OPENAI_KEY}}"}' };
+		if (t.withBody) properties.body = { type: 'string', description: 'The request body (a JSON string, for example)' };
+		return {
+			name: t.name,
+			title: t.title,
+			description: t.summary + shared,
+			inputSchema: { type: 'object', properties, required: t.methodRequired ? ['url', 'method'] : ['url'] },
+			annotations: t.annotations,
+		};
+	});
+}
+
+/** The method a call through `tool` sends, or why it can't be sent through that tool. */
+function methodFor(tool: ApiTool, args: Record<string, unknown>): { method: string } | { error: string } {
+	const asked = args.method === undefined || args.method === null ? undefined : String(args.method).toUpperCase();
+	if (asked !== undefined && !tool.methods.includes(asked)) {
+		const other = toolForMethod(asked);
+		return {
+			error: other
+				? `${tool.name} sends ${tool.methods.join(' or ')}. For ${asked}, use ${other.name}.`
+				: `Unsupported method ${asked} (allowed: ${API_TOOLS.flatMap((t) => t.methods).join(', ')}).`,
+		};
+	}
+	if (asked === undefined && tool.methodRequired) return { error: `${tool.name} needs a method: ${tool.methods.join(' or ')}.` };
+	if (!tool.withBody && args.body !== undefined && args.body !== null) {
+		return { error: `${tool.name} sends no body. To send one, use call_api_create (POST), call_api_update (PUT, PATCH) or call_api_delete (DELETE).` };
+	}
+	return { method: asked ?? tool.methods[0] };
 }
 
 // The same link as the /admin prompt, as a tool: clients that don't surface MCP prompts in their UI
@@ -340,8 +430,8 @@ const ADMIN_TOOL = {
 	name: 'open_key_manager',
 	title: 'Open key manager',
 	description:
-		"Returns the link to Secret MCP Proxy's key manager web page. Use it when the user wants to add, change or delete keys, or asks for the admin or management page. " +
-		'Show the link so it can be clicked, and tell the user to enter real key values on that page, never in the chat.',
+		"Returns the link to Secret MCP Proxy's key manager web page, where keys are added, changed or deleted and new hosts are approved. " +
+		'Real key values are entered on that page rather than in the chat.',
 	inputSchema: { type: 'object', properties: {} },
 	annotations: { readOnlyHint: true, openWorldHint: false },
 };
@@ -393,7 +483,7 @@ async function handleRpc(rpc: JsonRpcRequest, keys: { rules: SecretRules; secret
 		case 'ping':
 			return rpcResult(rpc.id, {});
 		case 'tools/list':
-			return rpcResult(rpc.id, { tools: [toolDefinition(rules), ADMIN_TOOL] });
+			return rpcResult(rpc.id, { tools: [...toolDefinitions(rules), ADMIN_TOOL] });
 		case 'prompts/list':
 			return rpcResult(rpc.id, { prompts: [ADMIN_PROMPT] });
 		case 'prompts/get':
@@ -407,11 +497,18 @@ async function handleRpc(rpc: JsonRpcRequest, keys: { rules: SecretRules; secret
 					structuredContent: { url },
 				});
 			}
-			if (rpc.params?.name !== 'call_api_with_tag') return rpcError(rpc.id, -32602, `Unknown tool: ${rpc.params?.name}`);
+			const tool = API_TOOLS.find((t) => t.name === rpc.params?.name);
+			if (!tool) {
+				if (rpc.params?.name === 'call_api_with_tag') return rpcError(rpc.id, -32602, RENAMED_MESSAGE);
+				return rpcError(rpc.id, -32602, `Unknown tool: ${rpc.params?.name}`);
+			}
+			const args = rpc.params.arguments && typeof rpc.params.arguments === 'object' ? rpc.params.arguments : {};
+			const picked = methodFor(tool, args);
+			if ('error' in picked) return rpcResult(rpc.id, { isError: true, content: [{ type: 'text', text: picked.error }] });
 			const redact = createRedactor(secrets);
-			const sent = sentByAgent(rpc.params.arguments);
+			const sent = sentByAgent(args);
 			try {
-				const result = await executeProxy(rpc.params.arguments, secrets, meter, redact, sent, queue, origin);
+				const result = await executeProxy({ ...args, method: picked.method }, secrets, meter, redact, sent, queue, origin);
 				return rpcResult(rpc.id, { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] });
 			} catch (err: any) {
 				// Network errors can quote the final URL, which may already contain a secret.
@@ -472,7 +569,7 @@ export async function handleMcp(request: Request, env: McpEnv, user: McpUser): P
 	// Key values only for the one call that sends them: protected values cost an ECDH each, so nothing else
 	// (initialize, ping, the tool list) opens them. The list needs tags and rules only.
 	const usage = userUsage(env, user.id);
-	const callsApi = rpc?.method === 'tools/call' && rpc?.params?.name === 'call_api_with_tag' && rpc.id !== undefined;
+	const callsApi = rpc?.method === 'tools/call' && API_TOOLS.some((t) => t.name === rpc?.params?.name) && rpc.id !== undefined;
 	let rules: SecretRules = {};
 	let secrets: Secrets = {};
 	try {
