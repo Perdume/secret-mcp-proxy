@@ -249,9 +249,23 @@ function withoutCimdDeletes(kv: KVNamespace): KVNamespace {
 // Endpoints anyone can hit before signing in, each of which writes to KV or calls GitHub: per-IP limit.
 const PUBLIC_PATHS = new Set(['/oauth/register', '/oauth/token', '/authorize', '/callback', '/callback/admin', '/callback/unlock', '/admin/login']);
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * Plain http goes to https. The OAuth provider refuses an http resource URL anywhere but a loopback host,
+ * and threw on every plain-http request (500s from crawlers and probes). 308 keeps the method for API calls.
+ */
+function toHttps(url: URL, method: string): Response | null {
+	if (url.protocol !== 'http:' || LOOPBACK_HOSTS.has(url.hostname)) return null;
+	const location = `https://${url.host}${url.pathname}${url.search}`;
+	return new Response(null, { status: method === 'GET' || method === 'HEAD' ? 301 : 308, headers: { Location: location } });
+}
+
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 		const url = new URL(request.url);
+		const insecure = toHttps(url, request.method);
+		if (insecure) return insecure;
 		if (PUBLIC_PATHS.has(url.pathname)) {
 			const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
 			const { success } = await env.PUBLIC_LIMITER.limit({ key: `ip:${ip}` });
